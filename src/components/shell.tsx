@@ -27,8 +27,8 @@ export function Shell({ title, action, children }: { title: string; action?: Rea
   const nav = [["/dashboard", "Projects", FolderOpen], ["/billing", "Plan and usage", CreditCard], ["/account", "Account", User], ["/support", "Support", LifeBuoy], ...(me.user.role !== "USER" ? [["/admin", "Admin", Shield] as const] : [])] as const;
   const total = me.plan.limits.credits + me.plan.bonusCredits, used = Math.min(100, (me.usage.credits / Math.max(1, total)) * 100);
   return (
-    <div className="flex min-h-dvh flex-col md:grid md:grid-cols-[15rem_1fr]">
-      <aside className="flex flex-col border-b bg-card md:sticky md:top-0 md:h-dvh md:border-r md:border-b-0">
+    <div className="grid min-h-dvh grid-cols-1 content-start md:grid-cols-[15rem_minmax(0,1fr)] md:content-stretch">
+      <aside className="flex min-w-0 flex-col border-b bg-card md:sticky md:top-0 md:h-dvh md:border-r md:border-b-0">
         <Weave />
         <div className="p-5"><Brand href="/dashboard" /></div>
         <nav aria-label="Main" className="flex gap-1 overflow-x-auto px-3 pb-3 md:grid">{nav.map(([href, label, Icon]) => <Link key={href} href={href} aria-current={path === href ? "page" : undefined} className={cn("flex items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium whitespace-nowrap hover:bg-muted", path === href && "bg-accent text-accent-foreground")}><Icon className="size-4" aria-hidden />{label}</Link>)}</nav>

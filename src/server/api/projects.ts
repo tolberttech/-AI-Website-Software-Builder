@@ -290,6 +290,8 @@ project("POST /deployments", "edit", async (c) => {
       if (errors.length) throw new ApiError(409, `Fix ${errors.length} problem${errors.length > 1 ? "s" : ""} before publishing. First: ${errors[0].path}: ${errors[0].message}`, "checks");
     }
   }
+  // An earlier version may be published again only if its checks passed when it was first published.
+  else if (b.provider !== "github" && !(await db.deployment.findFirst({ where: { projectId: c.project.id, versionId: b.versionId, provider: { not: "github" } } }))) throw new ApiError(409, "That version was never published. Restore it first, then publish.", "checks");
   const v = b.versionId ? await db.version.findFirst({ where: { id: b.versionId, projectId: c.project.id } }) : await snapshot(c.project.id, "Published", c.user.id);
   if (!v) throw new ApiError(404, "Version not found");
   const d = await db.deployment.create({ data: { projectId: c.project.id, userId: c.user.id, versionId: v.id, provider: b.provider } });

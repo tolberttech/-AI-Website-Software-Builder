@@ -92,8 +92,11 @@ export function applyVisual(path: string, html: string, css: string, op: VisualO
     }
     case "attrs": return { html: setAttrs(html, el, op.attrs as Record<string, string>), css };
     case "style": {
-      const id = attr(el, "data-aib") ?? `e${hostId(8)}`;
-      let next = attr(el, "data-aib") ? html : setAttrs(html, el, { "data-aib": id });
+      const old = attr(el, "data-aib"), shared = !!old && numbered(html).filter((x) => attr(x, "data-aib") === old).length > 1;
+      const id = old && !shared ? old : `e${hostId(8)}`;
+      let next = id === old ? html : setAttrs(html, el, { "data-aib": id });
+      // A duplicated element keeps its look, but from now on is styled on its own.
+      if (shared) { const root = postcss.parse(css); root.walkRules((r) => { if (r.selector === `[data-aib="${old}"]`) r.cloneAfter({ selector: `[data-aib="${id}"]` }); }); css = root.toString(); }
       if (!next.includes(OVERRIDES)) {
         const link = `<link rel="stylesheet" href="${"../".repeat(path.split("/").length - 1)}${OVERRIDES}">\n`;
         const at = next.search(/<\/head\s*>/i);

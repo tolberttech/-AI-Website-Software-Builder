@@ -38,7 +38,7 @@ export default function Workspace() {
         {canEdit && <Button size="sm" className="ml-1 bg-gold! text-night! hover:brightness-110" onClick={() => setDeploying(true)}><Rocket />Publish</Button>}
       </header>
       <VerifyNotice me={me} />
-      <div className={cn("grid min-h-0 flex-1 max-md:grid-cols-1", side ? "md:grid-cols-[14rem_minmax(18rem,24rem)_1fr]" : "md:grid-cols-[minmax(18rem,24rem)_1fr]")}>
+      <div className={cn("grid min-h-0 flex-1 max-md:grid-cols-1", side ? "md:grid-cols-[minmax(0,13rem)_minmax(0,19rem)_minmax(0,1fr)] xl:grid-cols-[16rem_24rem_minmax(0,1fr)]" : "md:grid-cols-[minmax(0,19rem)_minmax(0,1fr)] xl:grid-cols-[24rem_minmax(0,1fr)]")}>
         <div className={cn("min-h-0 border-r", mobile !== "files" && "max-md:hidden", !side && "md:hidden")}><Sidebar id={id} ws={ws} active={file} open={openFile} /></div>
         <div className={cn("min-h-0 border-r", mobile !== "chat" && "max-md:hidden")}><Chat id={id} ws={ws} selected={selected} clearSelected={clear} previewError={error} clearError={() => setError(null)} /></div>
         <main className={cn("relative flex min-h-0 min-w-0 flex-col", mobile !== "work" && "max-md:hidden")}>

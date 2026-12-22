@@ -103,7 +103,7 @@ authed("POST /me/password", async (c) => {
 
 const CONNECT = z.enum(["github", "netlify", "vercel"]);
 const WHO: Record<string, [string, (d: Record<string, any>) => string]> = { // eslint-disable-line @typescript-eslint/no-explicit-any
-  github: ["https://api.github.com/user", (d) => d.login], netlify: ["https://api.netlify.com/api/v1/user", (d) => d.email], vercel: ["https://api.vercel.com/v2/user", (d) => d.user?.username],
+  github: [`${process.env.GITHUB_API ?? "https://api.github.com"}/user`, (d) => d.login], netlify: [`${process.env.NETLIFY_API ?? "https://api.netlify.com/api/v1"}/user`, (d) => d.email], vercel: [`${process.env.VERCEL_API ?? "https://api.vercel.com"}/v2/user`, (d) => d.user?.username],
 };
 authed("GET /connections", async (c) => ({ connections: (await db.connection.findMany({ where: { userId: c.user.id } })).map((x) => ({ provider: x.provider, ...(x.meta as object) })) }));
 authed("PUT /connections/:provider", async (c) => {

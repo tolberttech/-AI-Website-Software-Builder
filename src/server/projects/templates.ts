@@ -154,13 +154,13 @@ input, textarea { font: inherit; color: inherit; background: var(--bg); border: 
 footer.site { padding-block: 2.5rem; border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: .5rem 2rem; justify-content: space-between; } footer p { margin: 0; }
 ${{
   split: ".hero { display: grid; grid-template-columns: 1.15fr .85fr; gap: clamp(2rem, 6vw, 5rem); align-items: center; padding-block: clamp(3rem, 7vw, 6rem); } .hero .motif { aspect-ratio: 1; border-radius: var(--radius); background: var(--panel); }",
-  banner: ".hero { position: relative; overflow: hidden; background: var(--panel); padding-block: clamp(4.5rem, 13vw, 10rem); } .hero > div { position: relative; z-index: 1; max-width: 44rem; } .hero .motif { position: absolute; inset: 0 0 0 auto; width: 44%; height: 100%; }",
+  banner: ".hero { position: relative; overflow: hidden; background: var(--panel); padding-block: clamp(4.5rem, 13vw, 10rem); } .hero > div { position: relative; z-index: 1; width: 54%; } .hero .motif { position: absolute; inset: 0 0 0 auto; width: 38%; height: 100%; }",
   editorial: ".hero { padding-block: clamp(3rem, 8vw, 7rem) 3rem; border-bottom: 1px solid var(--line); } .hero h1 { max-width: 16ch; } .hero > div { display: grid; grid-template-columns: 2fr 1fr; gap: 1rem 3rem; align-items: end; } .hero h1 { grid-row: span 2; margin: 0; } .hero .motif { height: 7rem; margin-top: 3rem; } .hero .button { justify-self: start; }",
   stack: ".hero { text-align: center; padding-block: clamp(3.5rem, 9vw, 7rem) 0; } .hero > div { max-width: 48rem; margin: 0 auto 3rem; } .hero p { margin-inline: auto; } .hero .motif { height: clamp(8rem, 22vw, 16rem); border-radius: var(--radius) var(--radius) 0 0; background: var(--panel); }",
 }[h.layout]}
 @media (max-width: 760px) {
   .menu { display: block; } nav { display: none; width: 100%; flex-direction: column; align-items: flex-start; } nav.open { display: flex; } header.site { flex-wrap: wrap; }
-  .hero, .list li, .editorial .hero > div { grid-template-columns: 1fr; } .banner .motif { opacity: .16; width: 100%; } .split .motif { aspect-ratio: 2; }
+  .hero, .list li, .editorial .hero > div { grid-template-columns: 1fr; } .banner .hero > div { width: auto; } .banner .motif { opacity: .16; width: 100%; } .split .motif { aspect-ratio: 2; }
 }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
 `;
@@ -168,8 +168,10 @@ ${{
 export const templateList = () => T.map(({ id, name, category, theme, tagline }) => ({ id, name, category, tagline, colors: [theme.bg, theme.panel, theme.accent, theme.ink] }));
 
 export function websiteTemplate(id: string, name: string): Write[] | null {
-  const t = T.find((x) => x.id === id);
-  if (!t) return null;
+  const found = T.find((x) => x.id === id);
+  if (!found) return null;
+  // "[Company name]" and the like are already known: they are the project's name.
+  const t = JSON.parse(JSON.stringify(found).replace(/\[[A-Z][a-z]+ name\]/g, () => JSON.stringify(name).slice(1, -1))) as Template;
   const field = ([n, label, type = "text"]: [string, string, string?]) => `        <label>${e(label)}<input name="${n}" type="${type}"${n === "name" || n === "email" ? " required" : ""}></label>`;
   return [
     { path: "index.html", content: shell(t, name, name, t.intro, `    <div class="hero">\n      <div>\n        <h1>${e(t.tagline)}</h1>\n        <p class="lead">${e(t.intro)}</p>\n        <a class="button" href="contact.html">${e(t.cta)}</a>\n      </div>\n      ${motif(t.theme.motif)}\n    </div>\n${t.sections.map(section).join("\n")}`) },

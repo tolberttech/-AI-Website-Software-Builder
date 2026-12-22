@@ -193,6 +193,7 @@ class Runner {
     if (!cancelled && !(e instanceof ApiError)) await reportError("run", e, this.project.id);
     await this.flushText();
     await db.runTask.updateMany({ where: { runId: this.run.id, status: { in: ["PENDING", "RUNNING"] } }, data: { status: "SKIPPED" } });
+    await db.build.updateMany({ where: { runId: this.run.id, status: "RUNNING" }, data: { status: "FAILED", log: message } });
     await db.chatMessage.create({ data: { projectId: this.project.id, runId: this.run.id, role: "assistant", content: message } });
     await db.run.update({ where: { id: this.run.id }, data: { status: cancelled ? "CANCELLED" : "FAILED", error: message, credits: this.credits, finishedAt: new Date() } });
   }

@@ -45,7 +45,12 @@ export function useProject(id: string) {
       es = new EventSource(`/api/projects/${id}/events?after=${cursor.current}`);
       es.onopen = () => setOnline(true);
       es.addEventListener("run", (m) => { const e = JSON.parse((m as MessageEvent).data) as Event; cursor.current = e.id; if (e.type === "done") { setLive(null); void refresh(); } else setLive((l) => reduce(l, e)); });
-      es.addEventListener("state", () => { void reload(); });
+      es.addEventListener("state", (m) => {
+        // A run cancelled before it started has no "done" event.
+        const run = (JSON.parse((m as MessageEvent).data) as { run: { id: string; status: string } | null }).run;
+        if (run && !["QUEUED", "RUNNING"].includes(run.status)) setLive((l) => (l?.runId === run.id ? null : l));
+        void refresh();
+      });
       es.onerror = () => { es.close(); if (!stopped) { setOnline(false); timer = setTimeout(open, 1500); } };
     };
     open();

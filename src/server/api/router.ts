@@ -81,7 +81,7 @@ export async function dispatch(req: Request): Promise<Response> {
     }
     throw new ApiError(404, "Not found");
   } catch (e) {
-    if (e instanceof ApiError) return json({ error: e.message, code: e.code }, e.status);
+    if (e instanceof ApiError) return json({ error: e.message, code: e.code }, e.status, e.status === 413 ? { connection: "close" } : undefined); // The rest of the upload was not read.
     if (e instanceof URIError) return json({ error: "Not found" }, 404);
     await reportError("api", e);
     return json({ error: "Something went wrong on our side. Please try again." }, 500);

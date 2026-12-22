@@ -98,7 +98,7 @@ export function destructiveSql(sql: string): string | null {
   for (const st of s.split(";")) {
     const t = st.replace(/\s+/g, " ").trim();
     if (/\bdrop (table|schema|database|column)\b/i.test(t) || /\btruncate\b/i.test(t) || /\balter table\b.*\bdrop (?!constraint|default|not null|index)/i.test(t)
-      || (/\bdelete from\b/i.test(t) && !/\bwhere\b/i.test(t)) || /\balter column\b.*\btype\b/i.test(t)) return t.slice(0, 160);
+      || (/\bdelete from\b/i.test(t) && !/\bwhere\b/i.test(t)) || (/^update\b.*=\s*null\b/i.test(t) && !/\bwhere\b/i.test(t)) || /\balter column\b.*\btype\b/i.test(t)) return t.slice(0, 160);
   }
   return null;
 }

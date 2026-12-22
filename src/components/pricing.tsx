@@ -26,7 +26,7 @@ export function Pricing({ current }: { current?: string }) {
       </div>
       <div className="grid gap-px overflow-hidden rounded-xl border bg-border md:grid-cols-2 xl:grid-cols-5">
         {data.plans.map((p) => {
-          const price = p.prices.find((x) => x.interval === interval && x.currency === cur), mine = current === p.id;
+          const price = p.prices.find((x) => x.interval === interval && x.currency === cur) ?? p.prices.find((x) => x.interval === interval), mine = current === p.id;
           return (
             <section key={p.id} className="flex flex-col bg-card p-6">
               <h3 className="text-lg font-semibold">{p.name}</h3>

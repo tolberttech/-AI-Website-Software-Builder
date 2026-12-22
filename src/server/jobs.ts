@@ -32,6 +32,7 @@ export async function reapStale(staleSeconds = 90) {
   const error = "The build service restarted before this finished. Please try again.";
   for (const r of rows) {
     if (r.type === "run") await db.run.updateMany({ where: { id: r.payload.runId, status: { in: ["QUEUED", "RUNNING"] } }, data: { status: "FAILED", error, finishedAt: new Date() } });
+    if (r.type === "run") await db.build.updateMany({ where: { runId: r.payload.runId, status: "RUNNING" }, data: { status: "FAILED", log: error } });
     if (r.type === "build") await db.build.updateMany({ where: { id: r.payload.buildId, status: { in: ["QUEUED", "RUNNING"] } }, data: { status: "FAILED", log: error } });
     if (r.type === "deploy") await db.deployment.updateMany({ where: { id: r.payload.deploymentId, status: { in: ["QUEUED", "RUNNING"] } }, data: { status: "FAILED", error, finishedAt: new Date() } });
   }
