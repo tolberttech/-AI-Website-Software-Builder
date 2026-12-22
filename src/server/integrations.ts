@@ -17,3 +17,15 @@ export const INTEGRATIONS: Record<string, Integration> = {
   analytics: { name: "Google Analytics", category: "Analytics", docs: "https://developers.google.com/analytics", hosts: [], fields: [{ key: "GA_MEASUREMENT_ID", label: "Measurement ID", hint: "Starts with G-" }], guide: "Add the gtag.js snippet to each page after cookie consent where the law needs it." },
   hubspot: { name: "HubSpot CRM", category: "CRM", docs: "https://developers.hubspot.com", hosts: ["api.hubapi.com"], fields: [{ key: "HUBSPOT_TOKEN", label: "Private app token", secret: true }], guide: "POST https://api.hubapi.com/crm/v3/objects/contacts with a Bearer token." },
 };
+
+const STORAGE = /\.(amazonaws\.com|r2\.cloudflarestorage\.com|digitaloceanspaces\.com|backblazeb2\.com|wasabisys\.com)$/;
+/** Hosts a preview may reach. Supabase and S3 addresses come from the project's settings, and only known services are accepted. */
+export function allowedHosts(types: string[], vars: Record<string, string>): string[] {
+  const host = (key: string, ok: RegExp) => { try { const u = new URL(vars[key]); return u.protocol === "https:" && !u.port && ok.test(u.hostname) ? u.hostname : null; } catch { return null; } };
+  const out = new Set(types.flatMap((t) => INTEGRATIONS[t]?.hosts ?? []));
+  const supabase = types.includes("supabase") && host("SUPABASE_URL", /^[a-z0-9-]+\.supabase\.co$/);
+  if (supabase) out.add(supabase);
+  const s3 = types.includes("s3") && host("S3_ENDPOINT", STORAGE);
+  if (s3) { out.add(s3); if (/^[a-z0-9][a-z0-9.-]{1,62}$/.test(vars.S3_BUCKET ?? "")) out.add(`${vars.S3_BUCKET}.${s3}`); }
+  return [...out];
+}

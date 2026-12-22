@@ -175,7 +175,12 @@ project("POST /cancel", "edit", async (c) => {
   await db.run.updateMany({ where: { projectId: c.project.id, status: { in: ["QUEUED", "WAITING"] } }, data: { status: "CANCELLED", finishedAt: new Date() } });
 });
 
+const streams = new Map<string, number>();
 project("GET /events", "view", async (c) => {
+  const open = streams.get(c.user.id) ?? 0;
+  if (open >= 12) throw new ApiError(429, "Too many open project windows");
+  streams.set(c.user.id, open + 1);
+  const release = () => { const n = (streams.get(c.user.id) ?? 1) - 1; if (n > 0) streams.set(c.user.id, n); else streams.delete(c.user.id); };
   let after = BigInt(/^\d+$/.test(c.url.searchParams.get("after") ?? "") ? c.url.searchParams.get("after")! : 0), state = "", closed = false;
   const id = c.project.id, enc = new TextEncoder(), started = Date.now();
   return new Response(new ReadableStream({
@@ -195,6 +200,7 @@ project("GET /events", "view", async (c) => {
         } catch { break; }
         await new Promise((ok) => setTimeout(ok, 600));
       }
+      release();
       try { ctl.close(); } catch { /* already closed */ }
     },
     cancel() { closed = true; },
@@ -283,7 +289,7 @@ project("POST /deployments", "edit", async (c) => {
   if (!b.versionId) {
     await idle(c.project.id);
     const last = await db.build.findFirst({ where: { projectId: c.project.id }, orderBy: { createdAt: "desc" } });
-    if (b.provider !== "github" && c.project.runtime !== "STATIC" && last?.status !== "PASSED") throw new ApiError(409, "Run the project first. Only a build that passes its checks can be deployed.", "checks");
+    if (b.provider !== "github" && c.project.runtime !== "STATIC" && (last?.status !== "PASSED" || last.rev !== c.project.rev)) throw new ApiError(409, last?.status === "PASSED" ? "The files changed since the last build. Run the project again, then deploy." : "Run the project first. Only a build that passes its checks can be deployed.", "checks");
     if (b.provider !== "github" && c.project.runtime === "STATIC") {
       const { validateStatic } = await import("../projects/validate");
       const errors = (await validateStatic(await loadAll(c.project.id), "STATIC")).filter((p) => p.severity === "error");
@@ -294,6 +300,8 @@ project("POST /deployments", "edit", async (c) => {
   else if (b.provider !== "github" && !(await db.deployment.findFirst({ where: { projectId: c.project.id, versionId: b.versionId, provider: { not: "github" } } }))) throw new ApiError(409, "That version was never published. Restore it first, then publish.", "checks");
   const v = b.versionId ? await db.version.findFirst({ where: { id: b.versionId, projectId: c.project.id } }) : await snapshot(c.project.id, "Published", c.user.id);
   if (!v) throw new ApiError(404, "Version not found");
+  // An edit saved while this request ran was not checked.
+  if (!b.versionId && (await db.project.findUniqueOrThrow({ where: { id: c.project.id } })).rev !== c.project.rev) throw new ApiError(409, "The files changed just now. Please try again.");
   const d = await db.deployment.create({ data: { projectId: c.project.id, userId: c.user.id, versionId: v.id, provider: b.provider } });
   await enqueue("deploy", { deploymentId: d.id }, { projectId: c.project.id });
   return { id: d.id };

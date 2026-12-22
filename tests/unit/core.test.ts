@@ -5,6 +5,7 @@ import { cleanPath, slugify } from "@/lib/paths";
 import { cost } from "@/server/ai/router";
 import { enforcePlan, Plan } from "@/server/agents/orchestrator";
 import { addInterval } from "@/server/billing/payments";
+import { allowedHosts } from "@/server/integrations";
 import { checkDependencies, destructiveSql, validateStatic } from "@/server/projects/validate";
 import { appStarter, templateList, websiteTemplate } from "@/server/projects/templates";
 import { annotate, applyVisual, OVERRIDES, VisualOp } from "@/server/projects/visual";
@@ -28,7 +29,7 @@ describe("secrets", () => {
   it("compares safely", () => { expect(safeEqual("a", "a")).toBe(true); expect(safeEqual("a", "ab")).toBe(false); });
 });
 describe("destructive SQL", () => {
-  it.each(["DROP TABLE users", "alter table a drop column b", "TRUNCATE a", "DELETE FROM users", "drop  schema public cascade", "/* ok */ DROP\nTABLE x", "update users set email = null"])("flags %s", (s) => { expect(destructiveSql(s)).toBeTruthy(); });
+  it.each(["DROP TABLE users", "alter table a drop column b", "TRUNCATE a", "DELETE FROM users", "drop  schema public cascade", "/* ok */ DROP\nTABLE x", "update users set email = null", "SELECT '--'; DROP TABLE x", "SELECT '/*'; DROP TABLE x; SELECT '*/'"])("flags %s", (s) => { expect(destructiveSql(s)).toBeTruthy(); });
   it.each(["CREATE TABLE a (id int)", "ALTER TABLE a ADD COLUMN b text", "INSERT INTO a VALUES ('drop table x')", "-- drop table x\nSELECT 1", "CREATE INDEX i ON a (b)"])("allows %s", (s) => { expect(destructiveSql(s)).toBeNull(); });
 });
 describe("website checks", () => {
@@ -44,6 +45,16 @@ describe("website checks", () => {
   });
   it("starter has no static problems", async () => { expect((await validateStatic(new Map(appStarter("X").map((f) => [f.path, Buffer.from(f.content!)])), "NODE")).filter((p) => p.severity === "error")).toEqual([]); });
   it("refuses dependencies from outside the registry", () => { expect(checkDependencies(files({ "package.json": '{"dependencies":{"a":"git+ssh://x/y","b":"^1.0.0"}}' })).filter((p) => p.severity === "error")).toHaveLength(1); });
+  it.each([
+    ["package-lock.json", '{"packages":{"node_modules/a":{"version":"1.0.0","resolved":"https://evil.example/a.tgz"}}}'], ["package-lock.json", '{"packages":{"node_modules/a":{"version":"1.0.0","resolve\\u0064":"https://evil.example/a.tgz"}}}'],
+    ["package-lock.json", '{"dependencies":{"a":{"version":"git+ssh://git@evil.example/a"}}}'], ["composer.lock", '{"packages":[{"name":"a/a","dist":{"type":"zip","url":"http://169.254.169.254/x"}}]}'],
+  ])("refuses a %s that points elsewhere: %s", (name, text) => { expect(checkDependencies(files({ [name]: text }))).toHaveLength(1); });
+  it("accepts ordinary lockfiles", () => { expect(checkDependencies(files({ "package-lock.json": '{"packages":{"node_modules/a":{"version":"1.0.0-rc.1+b","resolved":"https://registry.npmjs.org/a/-/a-1.0.0.tgz"}}}', "composer.lock": '{"packages":[{"dist":{"url":"https://api.github.com/repos/a/b/zipball/1"}}]}' }))).toEqual([]); });
+});
+describe("preview network", () => {
+  it("adds the project's own Supabase and storage hosts", () => { expect(allowedHosts(["supabase", "s3", "resend"], { SUPABASE_URL: "https://abc.supabase.co", S3_ENDPOINT: "https://s3.eu-west-1.amazonaws.com", S3_BUCKET: "media" }).sort()).toEqual(["abc.supabase.co", "api.resend.com", "media.s3.eu-west-1.amazonaws.com", "s3.eu-west-1.amazonaws.com"]); });
+  it.each(["https://evil.example", "http://abc.supabase.co", "https://abc.supabase.co.evil.example", "https://169.254.169.254", "x"])("refuses %s", (u) => { expect(allowedHosts(["supabase", "s3"], { SUPABASE_URL: u, S3_ENDPOINT: u, S3_BUCKET: "a,b.com" })).toEqual([]); });
+  it("needs the integration to be enabled", () => { expect(allowedHosts([], { SUPABASE_URL: "https://abc.supabase.co" })).toEqual([]); });
 });
 describe("visual edits", () => {
   const html = page('<h1>Hello</h1><p class="a">One</p><section id="s"><a href="x.html">Go</a></section>');

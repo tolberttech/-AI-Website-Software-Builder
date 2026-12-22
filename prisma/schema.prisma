@@ -300,6 +300,8 @@ model Build {
   stages     Json        @default("[]")
   log        String      @default("")
   durationMs Int?
+  /// The file revision that was checked
+  rev        Int?
   createdAt  DateTime    @default(now())
   @@index([projectId, createdAt])
 }

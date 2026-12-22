@@ -100,7 +100,8 @@ async function syncStripe(id: string) {
   const status = STRIPE_STATUS[s.status];
   if (!status || !userId || !(await db.plan.findUnique({ where: { id: planId } }))) return;
   const cur = await db.subscription.findUnique({ where: { userId } });
-  if (status === "CANCELLED" && cur && cur.externalId !== s.id) return;
+  // An old subscription that is ending must not replace a newer plan.
+  if (cur && cur.externalId !== s.id && (status === "CANCELLED" || s.cancel_at_period_end)) return;
   const data = { planId, status, interval: item.price.recurring?.interval === "year" ? ("YEAR" as const) : ("MONTH" as const), provider: "stripe", externalId: s.id, externalCustomer: String(typeof s.customer === "string" ? s.customer : s.customer.id), cancelAtPeriodEnd: s.cancel_at_period_end, currentPeriodEnd: new Date(item.current_period_end * 1000) };
   await db.subscription.upsert({ where: { userId }, create: { userId, ...data }, update: data });
 }

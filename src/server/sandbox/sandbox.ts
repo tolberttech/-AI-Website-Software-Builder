@@ -6,7 +6,7 @@ import { db } from "@/lib/db";
 import { env, previewUrl } from "@/lib/env";
 import { decrypt, encrypt, sha256, token } from "@/lib/crypto";
 import { entitlement } from "../billing/plans";
-import { INTEGRATIONS } from "../integrations";
+import { allowedHosts } from "../integrations";
 import { loadAll } from "../projects/files";
 import { checkDependencies, validateStatic, type Problem } from "../projects/validate";
 import { readConfig, type SandboxConfig } from "./config";
@@ -93,6 +93,7 @@ async function startDb(c: Ctx, secret: string) {
   if ((await docker(["inspect", "-f", "{{.State.Running}}", n.db])).output.trim() !== "true") {
     await docker(["rm", "-f", n.db]);
     const vars = { POSTGRES_USER: "app", POSTGRES_DB: "app", POSTGRES_PASSWORD: secret };
+    await must(["volume", "create", ...LABEL, n.dbVol]);
     await must(["run", "-d", "--name", n.db, ...LABEL, ...harden(256), "--cap-add", "CHOWN", "--cap-add", "SETUID", "--cap-add", "SETGID", "--cap-add", "FOWNER", "--cap-add", "DAC_OVERRIDE",
       "--network", n.net, "--network-alias", "db", "-v", `${n.dbVol}:/var/lib/postgresql/data`, ...envFlags(vars), env.sandbox.pgImage, "postgres", "-c", "shared_buffers=32MB", "-c", "max_connections=40"], { env: vars });
   }
@@ -217,10 +218,10 @@ export async function verify(id: string, opts: { onLog?: (s: string) => void; on
         if (prev.code === 0 && prev.output.trim() !== migHash) await backupDb(c);
         if (prev.output.trim() !== migHash) { await docker(["volume", "rm", "-f", `aib-${id}-mig`]); await must(["volume", "create", ...LABEL, "--label", `mig=${migHash}`, `aib-${id}-mig`]); }
       }
-      const hosts = (await db.projectIntegration.findMany({ where: { projectId: id } })).flatMap((i) => INTEGRATIONS[i.type]?.hosts ?? []);
+      const own = await projectEnv(id), hosts = allowedHosts((await db.projectIntegration.findMany({ where: { projectId: id } })).map((i) => i.type), own);
       const url = previewUrl(project.previewToken).replace(/\/$/, "");
       const vars: Record<string, string> = {
-        APP_SECRET: sha256(`${id}:${env.encryptionKey}:app-secret`), ...(await projectEnv(id)), ...c.vars,
+        APP_SECRET: sha256(`${id}:${env.encryptionKey}:app-secret`), ...own, ...c.vars,
         PORT: String(cfg.port), HOST: "0.0.0.0", APP_URL: url, NODE_ENV: "production",
         ...(hosts.length ? { HTTPS_PROXY: "http://relay:3128", https_proxy: "http://relay:3128", NODE_USE_ENV_PROXY: "1", NO_PROXY: "db,localhost,127.0.0.1" } : {}),
       };

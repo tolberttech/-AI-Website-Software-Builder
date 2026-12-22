@@ -63,6 +63,13 @@ export async function validateStatic(files: Map<string, Buffer>, runtime: string
 }
 
 const SEMVER = /^(npm:(@[a-z0-9-~][a-z0-9-._~]*\/)?[a-z0-9-~][a-z0-9-._~]*@)?[\^~<>=v\s\d.*xX|a-z+-]*$/i;
+/** Every key with a text value, at any depth. */
+function strings(data: Buffer, bad: (path: string, message: string) => void, path: string): [string, string][] {
+  const out: [string, string][] = [];
+  const walk = (o: unknown) => { for (const [k, v] of Object.entries((o ?? {}) as object)) if (typeof v === "string") out.push([k, v]); else if (typeof v === "object") walk(v); };
+  try { walk(JSON.parse(data.toString())); } catch { bad(path, "Invalid JSON"); }
+  return out;
+}
 /** Refuses dependency sources other than the public registries: the install step has network access. */
 export function checkDependencies(files: Map<string, Buffer>): Problem[] {
   const out: Problem[] = [];
@@ -81,7 +88,12 @@ export function checkDependencies(files: Map<string, Buffer>): Problem[] {
       for (const f of ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies", "overrides"]) walk(pkg[f], f);
       if (pkg.workspaces) bad(path, "npm workspaces are not supported in the sandbox");
     } else if (name === "package-lock.json" || name === "npm-shrinkwrap.json") {
-      for (const m of data.toString().matchAll(/"resolved":\s*"([^"]+)"/g)) if (!m[1].startsWith("https://registry.npmjs.org/")) { bad(path, `Lockfile points outside the npm registry: ${m[1].slice(0, 100)}`); break; }
+      // Read as JSON, not as text: escaped key names would pass a text search.
+      const outside = strings(data, bad, path).find(([k, v]) => (k === "resolved" && !v.startsWith("https://registry.npmjs.org/")) || (k === "version" && !/^[\w.+-]*$/.test(v) && !v.startsWith("npm:")));
+      if (outside) bad(path, `Lockfile points outside the npm registry: ${outside[1].slice(0, 100)}`);
+    } else if (name === "composer.lock") {
+      const outside = strings(data, bad, path).find(([k, v]) => k === "url" && /^[a-z+]+:|^[/.]|@/i.test(v) && !/^https:\/\/(api\.github\.com\/repos|codeload\.github\.com|github\.com)\//.test(v));
+      if (outside) bad(path, `Lockfile points outside the public package sources: ${outside[1].slice(0, 100)}`);
     } else if (/^requirements.*\.txt$/.test(name)) {
       for (const l of data.toString().split("\n").map((x) => x.replace(/(^|\s)#.*/, "").trim()).filter(Boolean))
         if (!/^[A-Za-z0-9][A-Za-z0-9._-]*(\[[\w,\s-]+\])?\s*([<>=!~]=?[^@/\\]*)?$/.test(l)) bad(path, `Unsupported requirement: ${l.slice(0, 80)}`);
@@ -94,10 +106,10 @@ export function checkDependencies(files: Map<string, Buffer>): Problem[] {
 
 /** Statements that can destroy stored data. */
 export function destructiveSql(sql: string): string | null {
-  const s = sql.replace(/--.*$/gm, "").replace(/\/\*[\s\S]*?\*\//g, "").replace(/'(?:[^']|'')*'/g, "''");
+  const s = sql.replace(/'(?:[^']|'')*'|--.*$|\/\*[\s\S]*?\*\//gm, (m) => (m[0] === "'" ? "''" : " ")); // One pass, so "--" inside a string hides nothing.
   for (const st of s.split(";")) {
     const t = st.replace(/\s+/g, " ").trim();
-    if (/\bdrop (table|schema|database|column)\b/i.test(t) || /\btruncate\b/i.test(t) || /\balter table\b.*\bdrop (?!constraint|default|not null|index)/i.test(t)
+    if (/\bdrop (table|schema|database|column|owned)\b/i.test(t) || /\btruncate\b/i.test(t) || /\balter table\b.*\bdrop (?!constraint|default|not null|index)/i.test(t)
       || (/\bdelete from\b/i.test(t) && !/\bwhere\b/i.test(t)) || (/^update\b.*=\s*null\b/i.test(t) && !/\bwhere\b/i.test(t)) || /\balter column\b.*\btype\b/i.test(t)) return t.slice(0, 160);
   }
   return null;

@@ -25,6 +25,10 @@ describe("a full-stack application", () => {
     const r = await u.ask(id, "Remove the phone column"); expect(r.status).toBe("WAITING"); expect(r.question.statement).toMatch(/drop column phone/i); expect((await u.ok("GET", `/projects/${id}`)).files.some((f: any) => f.path.includes("003"))).toBe(false);
     const y = await u.ask(id, "Yes", { confirm: true }); expect(y.verification.status).toBe("PASSED"); expect((await u.ok("GET", `/projects/${id}`)).files.some((f: any) => f.path.includes("003"))).toBe(true);
   });
+  it("cannot be deployed after an unchecked edit", async () => {
+    const f = await u.file(id, "server/index.js"); await u.ok("PUT", `/projects/${id}/file`, { path: "server/index.js", text: `${f.text}\n// edited by hand\n`, baseHash: f.hash });
+    const r = await u.call("POST", `/projects/${id}/deployments`, { provider: "vercel" }); expect(r.status).toBe(409); expect(r.data.error).toMatch(/changed since the last build/);
+  });
   it("reports a failing build as failed", async () => {
     const f = await u.file(id, "server/index.js"); await u.ok("PUT", `/projects/${id}/file`, { path: "server/index.js", text: `throw new Error("broken on purpose");\n${f.text}`, baseHash: f.hash }); const b = await build(u, id);
     expect(b.status).toBe("FAILED"); expect(b.log).toContain("broken on purpose"); expect((await u.call("POST", `/projects/${id}/deployments`, { provider: "vercel" })).data.code).toBe("checks"); await u.ok("POST", `/projects/${id}/undo`);

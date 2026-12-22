@@ -27,6 +27,7 @@ route("POST /auth/register", async (c) => {
 route("POST /auth/login", async (c) => {
   const b = await body(c, z.object({ email, password: z.string().max(200) }));
   await limit(`login:${b.email}`, 10, 900);
+  if (c.ip !== "direct") await limit(`login-ip:${c.ip}`, 100, 900);
   const u = await db.user.findUnique({ where: { email: b.email } });
   if (!(await verifyPassword(b.password, u?.passwordHash)) || !u) throw new ApiError(401, "Email or password is incorrect");
   if (u.suspendedAt) throw new ApiError(403, "This account is suspended. Contact support.");

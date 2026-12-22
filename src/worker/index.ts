@@ -18,7 +18,7 @@ const handlers: Record<JobType, (p: Record<string, string>) => Promise<void>> = 
     const t = Date.now();
     try {
       const v = await verify(b.projectId, { onStage: (stages) => { void db.build.update({ where: { id: b.id }, data: { stages } }).catch(() => {}); } });
-      await db.build.update({ where: { id: b.id }, data: { status: v.status, stages: v.stages, log: v.log, durationMs: Date.now() - t } });
+      await db.build.update({ where: { id: b.id }, data: { status: v.status, stages: v.stages, log: v.log, rev: v.rev, durationMs: Date.now() - t } });
     } catch (e) {
       await db.build.update({ where: { id: b.id }, data: { status: "FAILED", log: (e as Error).message, durationMs: Date.now() - t } });
       throw e;

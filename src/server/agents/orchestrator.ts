@@ -102,7 +102,7 @@ class Runner {
     if (this.project.runtime !== "STATIC" && !limits.apps) throw new ApiError(402, "Full-stack applications are not included in this plan.", "upgrade");
     const b = await db.build.create({ data: { projectId: this.project.id, runId: this.run.id, userId: this.run.userId, status: "RUNNING" } }), t = Date.now();
     const v = await verify(this.project.id, { onStage: (s) => { void this.emit("check", s.at(-1)!); } });
-    await db.build.update({ where: { id: b.id }, data: { status: v.status, stages: v.stages, log: v.log, durationMs: Date.now() - t } });
+    await db.build.update({ where: { id: b.id }, data: { status: v.status, stages: v.stages, log: v.log, rev: v.rev, durationMs: Date.now() - t } });
     return (this.lastCheck = v);
   }
 
