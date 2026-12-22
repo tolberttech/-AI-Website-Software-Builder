@@ -1,0 +1,62 @@
+# Production on one server. Copy .env.example to .env, fill it in, then: docker compose up -d --build
+# See README.md for DNS and server requirements.
+x-app: &app
+  env_file: .env
+  environment: &env
+    DATABASE_URL: postgresql://aib:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@db:5432/aib
+    PUBLIC_SCHEME: https
+    TRUST_PROXY: "1"
+    SANDBOX_SOCKET_DIR: /var/lib/aib/sockets
+  restart: unless-stopped
+  logging: { options: { max-size: 20m, max-file: "5" } }
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment: { POSTGRES_USER: aib, POSTGRES_DB: aib, POSTGRES_PASSWORD: "${POSTGRES_PASSWORD}" }
+    volumes: [db:/var/lib/postgresql/data]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U aib"], interval: 5s, retries: 20 }
+    restart: unless-stopped
+  migrate:
+    <<: *app
+    build: { context: ., target: services }
+    image: aib-services
+    command: sh -c "npx prisma migrate deploy && npx tsx prisma/seed.ts"
+    depends_on: { db: { condition: service_healthy } }
+    restart: "no"
+  web:
+    <<: *app
+    build: { context: ., target: web }
+    image: aib-web
+    depends_on: { migrate: { condition: service_completed_successfully } }
+  gateway:
+    <<: *app
+    image: aib-services
+    environment: { <<: *env, GATEWAY_PORT: "4001" }
+    volumes: ["/var/lib/aib/sockets:/var/lib/aib/sockets:ro"]
+    depends_on: { migrate: { condition: service_completed_successfully } }
+  worker:
+    <<: *app
+    image: aib-services
+    command: node --import tsx src/worker/index.ts
+    # Access to the Docker socket is equal to root on this server. Only the worker has it, and it has no public port.
+    user: root
+    # The socket folder needs the same path here and on the server: sandboxes mount it by server path.
+    volumes: ["/var/run/docker.sock:/var/run/docker.sock", "/var/lib/aib/sockets:/var/lib/aib/sockets"]
+    stop_grace_period: 40s
+    depends_on: { migrate: { condition: service_completed_successfully } }
+  caddy:
+    image: caddy:2-alpine
+    env_file: .env
+    ports: ["80:80", "443:443", "443:443/udp"]
+    volumes: ["./deploy/Caddyfile:/etc/caddy/Caddyfile:ro", "caddy:/data"]
+    depends_on: [web, gateway]
+    restart: unless-stopped
+  backup:
+    image: postgres:17-alpine
+    environment: { PGPASSWORD: "${POSTGRES_PASSWORD}" }
+    volumes: ["./deploy/backup.sh:/backup.sh:ro", "/var/backups/aib:/backups"]
+    entrypoint: ["sh", "/backup.sh"]
+    depends_on: { db: { condition: service_healthy } }
+    restart: unless-stopped
+volumes: { db: {}, caddy: {} }

@@ -23,7 +23,7 @@ together and why. `docs/STATUS.md` maps the product specification to what exists
 ```
 
 * **web** has no container access. It writes jobs to Postgres and streams progress over SSE.
-* **worker** claims jobs with `FOR UPDATE SKIP LOCKED`. It is the only process with Docker access.
+* **worker** claims jobs from the queue, one per project at a time. It is the only process with Docker access.
   A Postgres queue avoids running Redis; `src/server/jobs.ts` is the one file to replace if that is outgrown.
 * **gateway** serves static previews and published sites from storage and proxies running apps.
 

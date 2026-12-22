@@ -1,6 +1,6 @@
 import "dotenv/config";
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, openSync } from "node:fs";
+import { existsSync, mkdirSync, openSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { KEYS, startMock } from "./mock";
@@ -23,8 +23,6 @@ export default async function setup() {
   const { Client } = await import("pg").then((m) => m.default), c = new Client({ connectionString: DB });
   await c.connect(); await c.query("DROP SCHEMA public CASCADE; CREATE SCHEMA public"); await c.end();
   run("prisma", "migrate", "deploy"); run("tsx", "prisma/seed.ts");
-  cpSync(".next/static", ".next/standalone/.next/static", { recursive: true });
-  if (existsSync("public")) cpSync("public", ".next/standalone/public", { recursive: true });
 
   const stopMock = await startMock(MOCK), kids: ChildProcess[] = [];
   const start = (name: string, cmd: string, args: string[]) => { const out = openSync(join(logs, `${name}.log`), "w"); kids.push(spawn(cmd, args, { env, stdio: ["ignore", out, out] })); };

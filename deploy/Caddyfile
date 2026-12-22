@@ -1,0 +1,26 @@
+{
+	email {$ACME_EMAIL}
+	# Certificates are issued only for hostnames the gateway knows: live previews, published sites and verified domains.
+	on_demand_tls {
+		ask http://gateway:4001/__gateway/tls-check
+	}
+}
+
+{$APP_HOST} {
+	encode zstd gzip
+	reverse_proxy web:3000 {
+		header_up X-Forwarded-For {remote_host}
+		# Progress updates are streamed.
+		flush_interval -1
+	}
+}
+
+https:// {
+	tls {
+		on_demand
+	}
+	encode zstd gzip
+	reverse_proxy gateway:4001 {
+		header_up X-Forwarded-For {remote_host}
+	}
+}
