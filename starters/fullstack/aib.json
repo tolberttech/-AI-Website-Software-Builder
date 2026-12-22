@@ -1,0 +1,8 @@
+{
+  "build": "npm run build",
+  "test": "npm test",
+  "start": "node server/index.js",
+  "port": 3000,
+  "healthPath": "/api/health",
+  "database": true
+}

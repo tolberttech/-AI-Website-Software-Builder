@@ -1,0 +1,45 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "@fontsource-variable/bricolage-grotesque";
+@import "@fontsource-variable/hanken-grotesk";
+@import "@fontsource-variable/jetbrains-mono";
+
+@custom-variant dark (&:is(.dark *));
+
+:root {
+  --radius: 0.5rem;
+  --background: #fbfaf6; --foreground: #1a1d1a;
+  --card: #ffffff; --card-foreground: #1a1d1a;
+  --popover: #ffffff; --popover-foreground: #1a1d1a;
+  --primary: #14532d; --primary-foreground: #ffffff;
+  --secondary: #ecebe2; --secondary-foreground: #1a1d1a;
+  --muted: #f1f0e9; --muted-foreground: #5b6059;
+  --accent: #e9efe3; --accent-foreground: #14391f;
+  --destructive: #b3261e; --border: #dddcd1; --input: #c5c5b8; --ring: #14532d;
+  --gold: #e3a21a; --clay: #b8431f; --night: #10231a;
+}
+@theme inline {
+  --font-sans: "Hanken Grotesk Variable", system-ui, sans-serif;
+  --font-display: "Bricolage Grotesque Variable", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
+  --radius-sm: calc(var(--radius) - 4px); --radius-md: calc(var(--radius) - 2px); --radius-lg: var(--radius); --radius-xl: calc(var(--radius) + 4px);
+  --color-background: var(--background); --color-foreground: var(--foreground); --color-card: var(--card); --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover); --color-popover-foreground: var(--popover-foreground); --color-primary: var(--primary); --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary); --color-secondary-foreground: var(--secondary-foreground); --color-muted: var(--muted); --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent); --color-accent-foreground: var(--accent-foreground); --color-destructive: var(--destructive); --color-border: var(--border); --color-input: var(--input); --color-ring: var(--ring);
+  --color-gold: var(--gold); --color-clay: var(--clay); --color-night: var(--night);
+}
+@layer base {
+  * { @apply border-border outline-ring/50; }
+  body { @apply bg-background text-foreground; }
+  h1, h2, h3 { font-family: var(--font-display); text-wrap: balance; }
+  button:not(:disabled), [role="button"] { cursor: pointer; }
+}
+/* The brand strip: a woven band, after West African strip cloth. */
+.weave {
+  background:
+    repeating-linear-gradient(90deg, var(--gold) 0 14px, transparent 14px 28px) 0 0 / 100% 50% no-repeat,
+    repeating-linear-gradient(90deg, transparent 0 14px, var(--clay) 14px 28px) 0 100% / 100% 50% no-repeat,
+    var(--primary);
+}
+@media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; } }

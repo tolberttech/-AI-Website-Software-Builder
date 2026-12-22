@@ -1,0 +1,529 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  USER
+  SUPPORT
+  ADMIN
+  SUPER_ADMIN
+}
+enum ProjectKind {
+  WEBSITE
+  APP
+}
+enum Runtime {
+  STATIC
+  NODE
+  PYTHON
+  PHP
+}
+enum MemberRole {
+  VIEWER
+  EDITOR
+}
+enum RunStatus {
+  QUEUED
+  RUNNING
+  WAITING
+  SUCCEEDED
+  FAILED
+  CANCELLED
+}
+enum TaskStatus {
+  PENDING
+  RUNNING
+  DONE
+  FAILED
+  SKIPPED
+}
+enum JobStatus {
+  QUEUED
+  RUNNING
+  DONE
+  FAILED
+}
+enum BuildStatus {
+  QUEUED
+  RUNNING
+  PASSED
+  FAILED
+  UNAVAILABLE
+}
+enum SandboxStatus {
+  STOPPED
+  STARTING
+  RUNNING
+  ERROR
+}
+enum DeployStatus {
+  QUEUED
+  RUNNING
+  LIVE
+  FAILED
+}
+enum ModelTier {
+  FAST
+  BALANCED
+  POWERFUL
+}
+enum Interval {
+  MONTH
+  YEAR
+}
+enum SubStatus {
+  ACTIVE
+  PAST_DUE
+  CANCELLED
+}
+enum PaymentStatus {
+  PENDING
+  PAID
+  FAILED
+  REFUNDED
+}
+
+model User {
+  id            String    @id @default(cuid())
+  email         String    @unique
+  name          String
+  passwordHash  String?
+  emailVerified DateTime?
+  googleId      String?   @unique
+  role          Role      @default(USER)
+  suspendedAt   DateTime?
+  suspendReason String?
+  country       String?
+  bonusCredits  Float     @default(0)
+  createdAt     DateTime  @default(now())
+  sessions      Session[]
+  tokens        UserToken[]
+  projects      Project[]
+  memberships   ProjectMember[]
+  subscription  Subscription?
+  payments      Payment[]
+  usage         UsageEvent[]
+  connections   Connection[]
+  tickets       Ticket[]
+  runs          Run[]
+}
+
+model Session {
+  id        String   @id
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  userAgent String?
+  createdAt DateTime @default(now())
+  @@index([userId])
+}
+
+model UserToken {
+  id        String   @id
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  purpose   String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+}
+
+model Project {
+  id            String      @id @default(cuid())
+  ownerId       String
+  owner         User        @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  name          String
+  description   String      @default("")
+  folder        String      @default("")
+  kind          ProjectKind @default(WEBSITE)
+  runtime       Runtime     @default(STATIC)
+  notes         String      @default("")
+  rev           Int         @default(0)
+  previewToken  String      @unique
+  siteSlug      String      @unique
+  publishedId   String?
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+  members       ProjectMember[]
+  files         ProjectFile[]
+  versions      Version[]
+  changes       ChangeSet[]
+  messages      ChatMessage[]
+  runs          Run[]
+  builds        Build[]
+  sandbox       Sandbox?
+  envVars       EnvVar[]
+  integrations  ProjectIntegration[]
+  deployments   Deployment[]
+  domains       CustomDomain[]
+  submissions   FormSubmission[]
+  usage         UsageEvent[]
+  @@index([ownerId])
+}
+
+model ProjectMember {
+  projectId String
+  userId    String
+  role      MemberRole @default(EDITOR)
+  project   Project    @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime   @default(now())
+  @@id([projectId, userId])
+}
+
+model Blob {
+  hash      String   @id
+  data      Bytes
+  size      Int
+  createdAt DateTime @default(now())
+}
+
+model ProjectFile {
+  projectId String
+  path      String
+  hash      String
+  size      Int
+  updatedAt DateTime @updatedAt
+  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  @@id([projectId, path])
+}
+
+model Version {
+  id        String   @id @default(cuid())
+  projectId String
+  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  number    Int
+  label     String
+  manifest  Json
+  createdBy String?
+  createdAt DateTime @default(now())
+  @@unique([projectId, number])
+}
+
+model ChangeSet {
+  id        BigInt   @id @default(autoincrement())
+  projectId String
+  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  source    String
+  label     String
+  changes   Json
+  undone    Boolean  @default(false)
+  createdAt DateTime @default(now())
+  @@index([projectId, id])
+}
+
+model ChatMessage {
+  id        String   @id @default(cuid())
+  projectId String
+  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  role      String
+  content   String
+  runId     String?
+  createdAt DateTime @default(now())
+  @@index([projectId, createdAt])
+}
+
+model Run {
+  id               String    @id @default(cuid())
+  projectId        String
+  project          Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  userId           String
+  user             User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  status           RunStatus @default(QUEUED)
+  prompt           String
+  selection        Json?
+  allowDestructive Boolean   @default(false)
+  plan             Json?
+  question         Json?
+  verification     Json?
+  error            String?
+  credits          Float     @default(0)
+  cancelRequested  Boolean   @default(false)
+  createdAt        DateTime  @default(now())
+  startedAt        DateTime?
+  finishedAt       DateTime?
+  tasks            RunTask[]
+  events           RunEvent[]
+  @@index([projectId, createdAt])
+}
+
+model RunTask {
+  id           String     @id @default(cuid())
+  runId        String
+  run          Run        @relation(fields: [runId], references: [id], onDelete: Cascade)
+  order        Int
+  agent        String
+  title        String
+  instructions String
+  status       TaskStatus @default(PENDING)
+  summary      String?
+  @@index([runId])
+}
+
+model RunEvent {
+  id        BigInt   @id @default(autoincrement())
+  runId     String
+  run       Run      @relation(fields: [runId], references: [id], onDelete: Cascade)
+  projectId String
+  type      String
+  data      Json
+  createdAt DateTime @default(now())
+  @@index([projectId, id])
+}
+
+model Job {
+  id        BigInt    @id @default(autoincrement())
+  type      String
+  payload   Json
+  status    JobStatus @default(QUEUED)
+  priority  Int       @default(0)
+  projectId String?
+  attempts  Int       @default(0)
+  runAt     DateTime  @default(now())
+  lockedAt  DateTime?
+  error     String?
+  createdAt DateTime  @default(now())
+  @@index([status, priority, id])
+}
+
+model Build {
+  id         String      @id @default(cuid())
+  projectId  String
+  project    Project     @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  runId      String?
+  userId     String?
+  status     BuildStatus @default(QUEUED)
+  stages     Json        @default("[]")
+  log        String      @default("")
+  durationMs Int?
+  createdAt  DateTime    @default(now())
+  @@index([projectId, createdAt])
+}
+
+model Sandbox {
+  projectId  String        @id
+  project    Project       @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  status     SandboxStatus @default(STOPPED)
+  rev        Int           @default(-1)
+  dbSecret   String?
+  error      String?
+  lastUsedAt DateTime      @default(now())
+}
+
+model EnvVar {
+  projectId String
+  key       String
+  value     String
+  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  updatedAt DateTime @updatedAt
+  @@id([projectId, key])
+}
+
+model ProjectIntegration {
+  projectId String
+  type      String
+  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+  @@id([projectId, type])
+}
+
+model Connection {
+  userId    String
+  provider  String
+  secret    String
+  meta      Json     @default("{}")
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  updatedAt DateTime @updatedAt
+  @@id([userId, provider])
+}
+
+model Deployment {
+  id         String       @id @default(cuid())
+  projectId  String
+  project    Project      @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  userId     String
+  versionId  String
+  provider   String
+  status     DeployStatus @default(QUEUED)
+  url        String?
+  externalId String?
+  log        String       @default("")
+  error      String?
+  createdAt  DateTime     @default(now())
+  finishedAt DateTime?
+  @@index([projectId, createdAt])
+}
+
+model CustomDomain {
+  id          String    @id @default(cuid())
+  projectId   String
+  project     Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  hostname    String
+  verifyToken String
+  verifiedAt  DateTime?
+  createdAt   DateTime  @default(now())
+  @@unique([projectId, hostname])
+}
+
+model FormSubmission {
+  id        String   @id @default(cuid())
+  projectId String
+  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  form      String
+  data      Json
+  createdAt DateTime @default(now())
+  @@index([projectId, createdAt])
+}
+
+model Plan {
+  id            String         @id
+  name          String
+  blurb         String
+  sort          Int
+  active        Boolean        @default(true)
+  limits        Json
+  highlights    Json
+  prices        PlanPrice[]
+  subscriptions Subscription[]
+}
+
+model PlanPrice {
+  id       String   @id @default(cuid())
+  planId   String
+  plan     Plan     @relation(fields: [planId], references: [id], onDelete: Cascade)
+  country  String   @default("*")
+  currency String
+  interval Interval
+  amount   Int
+  active   Boolean  @default(true)
+  @@unique([planId, country, currency, interval])
+}
+
+model Subscription {
+  userId             String    @id
+  user               User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  planId             String
+  plan               Plan      @relation(fields: [planId], references: [id])
+  status             SubStatus @default(ACTIVE)
+  interval           Interval  @default(MONTH)
+  provider           String?
+  externalId         String?
+  externalCustomer   String?
+  cancelAtPeriodEnd  Boolean   @default(false)
+  currentPeriodEnd   DateTime?
+  updatedAt          DateTime  @updatedAt
+}
+
+model Payment {
+  id         String        @id @default(cuid())
+  userId     String
+  user       User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  provider   String
+  reference  String        @unique
+  planId     String
+  interval   Interval
+  amount     Int
+  currency   String
+  status     PaymentStatus @default(PENDING)
+  createdAt  DateTime      @default(now())
+  paidAt     DateTime?
+  @@index([userId, createdAt])
+}
+
+model WebhookEvent {
+  id        String   @id
+  createdAt DateTime @default(now())
+}
+
+model AiModel {
+  id          String    @id @default(cuid())
+  provider    String
+  modelId     String
+  label       String
+  tier        ModelTier
+  priority    Int       @default(100)
+  enabled     Boolean   @default(true)
+  inputPrice  Float
+  outputPrice Float
+  cacheRead   Float
+  cacheWrite  Float
+  @@unique([provider, modelId, tier])
+}
+
+model UsageEvent {
+  id          BigInt   @id @default(autoincrement())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  projectId   String?
+  project     Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  runId       String?
+  agent       String
+  provider    String
+  modelId     String
+  inputTokens Int
+  outputTokens Int
+  cacheReadTokens Int  @default(0)
+  cacheWriteTokens Int @default(0)
+  costUsd     Float
+  credits     Float
+  latencyMs   Int
+  createdAt   DateTime @default(now())
+  @@index([userId, createdAt])
+  @@index([createdAt])
+}
+
+model Setting {
+  key   String @id
+  value Json
+}
+
+model AuditLog {
+  id        BigInt   @id @default(autoincrement())
+  actorId   String?
+  action    String
+  target    String?
+  detail    Json     @default("{}")
+  ip        String?
+  createdAt DateTime @default(now())
+  @@index([createdAt])
+}
+
+model ErrorEvent {
+  id        BigInt   @id @default(autoincrement())
+  source    String
+  message   String
+  detail    String?
+  projectId String?
+  createdAt DateTime @default(now())
+  @@index([createdAt])
+}
+
+model Ticket {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  subject   String
+  status    String   @default("open")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  messages  TicketMessage[]
+}
+
+model TicketMessage {
+  id        String   @id @default(cuid())
+  ticketId  String
+  ticket    Ticket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  staff     Boolean
+  body      String
+  createdAt DateTime @default(now())
+}
+
+model RateLimit {
+  key       String   @id
+  count     Int
+  expiresAt DateTime
+}
